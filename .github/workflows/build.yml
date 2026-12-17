@@ -1,0 +1,53 @@
+name: Build iOS
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          cat > project.yml <<'EOF'
+          name: KeychainAlert
+          options:
+            bundleIdPrefix: com.example
+            deploymentTarget:
+              iOS: "15.0"
+          targets:
+            KeychainAlert:
+              type: application
+              platform: iOS
+              sources:
+                - BLEManager.swift
+                - ContentView.swift
+              info:
+                path: Info.plist
+                properties:
+                  UIBackgroundModes:
+                    - bluetooth-central
+                  NSBluetoothAlwaysUsageDescription: "需要蓝牙连接钥匙扣，在钥匙掉落时及时提醒您"
+                  NSBluetoothPeripheralUsageDescription: "需要蓝牙连接钥匙扣，在钥匙掉落时及时提醒您"
+                  NSUserNotificationsCriticalAlertUsageDescription: "钥匙掉落属于紧急提醒，需要突破静音模式播放警报声"
+                  UILaunchScreen: {}
+          EOF
+          xcodegen generate
+
+      - name: Build
+        run: |
+          xcodebuild -project KeychainAlert.xcodeproj -scheme KeychainAlert -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/KeychainAlert.app Payload/
+          zip -r KeychainAlert.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: KeychainAlert-ipa
+          path: KeychainAlert.ipa
